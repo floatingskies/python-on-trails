@@ -12,7 +12,7 @@ The package mirrors the generated site layer by layer:
 * :mod:`trails.urls` — ``base_url`` aware link resolution.
 """
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"
 
 
 class TrailsError(Exception):

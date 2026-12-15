@@ -351,12 +351,19 @@ class Site:
         files: list[str] = []
         written: set[Path] = set()
 
+        resolved_dist = dist.resolve()
+
         def emit(relative: Path, data: str | bytes) -> None:
             """Write one file, and leave it alone when nothing changed."""
             target = dist / relative
+            resolved_target = target.resolve()
+            if not resolved_target.is_relative_to(resolved_dist):
+                raise TrailsError(
+                    f"refusing to write outside dist/: `{relative.as_posix()}`"
+                )
             payload = data.encode("utf-8") if isinstance(data, str) else data
             target.parent.mkdir(parents=True, exist_ok=True)
-            written.add(target.resolve())
+            written.add(resolved_target)
             try:
                 if target.is_file() and target.read_bytes() == payload:
                     return
@@ -367,6 +374,9 @@ class Site:
         public = self.root / "public"
         if public.is_dir():
             for path in sorted(public.rglob("*")):
+                # Never follow symlinks out of public/ while exporting assets.
+                if path.is_symlink():
+                    continue
                 if path.is_file():
                     emit(path.relative_to(public), path.read_bytes())
 
@@ -493,8 +503,7 @@ class Site:
             '<meta name="viewport" content="width=device-width, initial-scale=1">'
             f"<title>Page not found · {self.config.title}</title>"
             f'<link rel="stylesheet" href="{join_url(base, "/assets/style.css")}"></head>'
-            '<body><main style="max-width:40rem;margin:4rem auto;'
-            'font-family:system-ui,sans-serif;padding:0 1rem">'
+            "<body><main>"
             "<h1>Page not found</h1><p>The page you asked for does not exist.</p>"
             f'<p><a href="{join_url(base, "/")}">Go home</a></p></main></body></html>'
         )

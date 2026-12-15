@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import http.client
+import threading
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 
 from trails import TrailsError, scaffold
-from trails.server import relative_path
+from trails.server import SECURITY_HEADERS, _make_handler, relative_path
 from trails.site import Site, output_path, tag_slug
 from trails.urls import join_url
 
@@ -372,6 +375,51 @@ def test_build_reuses_unchanged_files_and_drops_stale_ones(tmp_path: Path) -> No
     assert not stale.exists(), "a stale file survived the build"
     assert keep.stat().st_mtime_ns == before, "an unchanged page was rewritten"
     assert "about/index.html" in report.files
+
+
+def test_build_skips_symlinks_in_public(tmp_path: Path) -> None:
+    root = new_site(tmp_path, "symlinks")
+    secret = tmp_path / "secret.txt"
+    secret.write_text("private", encoding="utf-8")
+    link = root / "public" / "secret.txt"
+    try:
+        link.symlink_to(secret)
+    except OSError:
+        pytest.skip("symlinks are not supported here")
+
+    Site.load(root).build()
+    assert not (root / "dist" / "secret.txt").exists()
+
+
+def test_dev_server_security_headers_and_methods(tmp_path: Path) -> None:
+    root = new_site(tmp_path, "headers")
+    site = Site.load(root)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _make_handler(site, "/"))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+        connection.request("GET", "/about")
+        response = connection.getresponse()
+        response.read()
+        assert response.status == 200
+        for name, value in SECURITY_HEADERS:
+            assert response.getheader(name) == value
+        assert "Content-Security-Policy" in dict(SECURITY_HEADERS)
+
+        for method, body in (("POST", b"x"), ("DELETE", None), ("TRACE", None)):
+            connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+            connection.request(method, "/about", body=body)
+            response = connection.getresponse()
+            response.read()
+            assert response.status == 405, method
+            assert response.getheader("Allow") == "GET, HEAD"
+            for name, value in SECURITY_HEADERS:
+                assert response.getheader(name) == value
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
 
 
 def test_entries_render_in_their_own_language(tmp_path: Path) -> None:
