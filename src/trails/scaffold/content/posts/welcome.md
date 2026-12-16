@@ -29,4 +29,4 @@ tags: [notes]
 Text here.
 ```
 
-Then run `rush build`. The file becomes `dist/posts/my-entry/index.html`.
+Then run `trails build`. The file becomes `dist/posts/my-entry/index.html`.

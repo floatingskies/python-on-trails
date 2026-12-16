@@ -406,6 +406,15 @@ def test_dev_server_security_headers_and_methods(tmp_path: Path) -> None:
         for name, value in SECURITY_HEADERS:
             assert response.getheader(name) == value
         assert "Content-Security-Policy" in dict(SECURITY_HEADERS)
+        headers = dict(SECURITY_HEADERS)
+        assert "Permissions-Policy" in headers
+        assert headers["X-Permitted-Cross-Domain-Policies"] == "none"
+
+        connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+        connection.request("GET", "/about", headers={"Host": "evil.example"})
+        response = connection.getresponse()
+        response.read()
+        assert response.status == 400
 
         for method, body in (("POST", b"x"), ("DELETE", None), ("TRACE", None)):
             connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)

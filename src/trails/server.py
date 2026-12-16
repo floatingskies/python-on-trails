@@ -32,11 +32,30 @@ SECURITY_HEADERS = (
         "Content-Security-Policy",
         "default-src 'self'; img-src 'self' data:; style-src 'self'; "
         "script-src 'self'; object-src 'none'; base-uri 'self'; "
-        "form-action 'self'; frame-ancestors 'self'",
+        "form-action 'self'; frame-ancestors 'self'; manifest-src 'self'; "
+        "media-src 'self'; worker-src 'none'",
     ),
     ("Cross-Origin-Opener-Policy", "same-origin"),
     ("Cross-Origin-Resource-Policy", "same-origin"),
+    ("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()"),
+    ("X-Permitted-Cross-Domain-Policies", "none"),
 )
+
+# Only loopback host names are accepted, so a page on another site cannot use
+# DNS rebinding to read the preview server.
+ALLOWED_HOSTS = ("127.0.0.1", "localhost", "::1")
+
+
+def host_allowed(value: str | None) -> bool:
+    host = (value or "").strip().lower()
+    if not host:
+        return False
+    if host.startswith("["):
+        end = host.find("]")
+        hostname = host[1:end] if end != -1 else host
+    else:
+        hostname = host.rsplit(":", 1)[0] if ":" in host else host
+    return hostname in ALLOWED_HOSTS
 
 
 def serve(root: Path | str = ".", port: int = 4000, base_url: str | None = None) -> None:
@@ -81,7 +100,13 @@ def _make_handler(site: Site, base: str):
                 return self._method_not_allowed
             raise AttributeError(name)
 
+        def _host_ok(self) -> bool:
+            return host_allowed(self.headers.get("Host"))
+
         def _method_not_allowed(self) -> None:
+            if not self._host_ok():
+                self._send(400, "text/plain; charset=utf-8", b"bad request\n", head=False)
+                return
             self._send(
                 405,
                 "text/plain; charset=utf-8",
@@ -91,6 +116,9 @@ def _make_handler(site: Site, base: str):
             )
 
         def _respond(self, head: bool) -> None:
+            if not self._host_ok():
+                self._send(400, "text/plain; charset=utf-8", b"bad request\n", head)
+                return
             request_path = urlsplit(self.path).path
             if "\x00" in request_path:
                 self._send(
