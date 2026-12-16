@@ -1,5 +1,7 @@
 # Python on Trails
 
+Documentation: https://floatingskies.github.io/python-on-trails/ (built with Python on Trails itself).
+
 A small framework and static site generator written in Python. You write
 Markdown and small HTML templates, and it turns them into a fast static site
 made of plain HTML, CSS and JavaScript.

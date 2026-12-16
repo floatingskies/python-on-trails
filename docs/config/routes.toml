@@ -1,0 +1,23 @@
+# Documentation site for Python on Trails.
+# Built with Python on Trails itself and published by .github/workflows/pages.yml.
+base_url = "/"
+title = "Python on Trails Docs"
+description = "Documentation for Python on Trails, a small static site generator built on convention over configuration."
+lang = "en"
+url = "https://floatingskies.github.io/python-on-trails"
+
+[[routes]]
+path = "/"
+controller = "home"
+title = "Home"
+nav = true
+
+[[routes]]
+path = "/guide"
+controller = "guide_index"
+title = "Guide"
+nav = true
+
+[[routes]]
+path = "/guide/:slug"
+controller = "guide_show"
